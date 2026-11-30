@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tank Tally</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>⛽ Tank Tally</h1>
+    <nav>
+      <a href="index.html" class="active">Dashboard</a>
+      <a href="add.html">Add Bill</a>
+      <span class="export-group">
+        <select id="export-format">
+          <option value="xlsx">Excel</option>
+          <option value="csv">CSV</option>
+          <option value="pdf">PDF</option>
+        </select>
+        <a id="export-download" class="btn secondary" href="#">Download</a>
+        <button id="export-email" class="btn secondary" type="button">Email</button>
+        <span class="export-status" id="export-status"></span>
+      </span>
+    </nav>
+  </header>
+
+  <main>
+    <div class="cards" id="totals-cards"></div>
+
+    <div class="card chart-card" id="chart-card" style="margin-bottom: 24px;">
+      <canvas id="pie-chart" width="200" height="200"></canvas>
+      <div id="chart-legend"></div>
+    </div>
+
+    <h2>By month</h2>
+    <p class="hint" style="margin-top: -8px; margin-bottom: 12px;">Click a month to see its individual fill-ups.</p>
+    <table id="summary-table">
+      <thead>
+        <tr><th>Month</th><th>Litres</th><th>Spent (EUR)</th><th>Fill-ups</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="export.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

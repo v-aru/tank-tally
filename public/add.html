@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add Bill — Tank Tally</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>⛽ Tank Tally</h1>
+    <nav>
+      <a href="index.html">Dashboard</a>
+      <a href="add.html" class="active">Add Bill</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="card form-card">
+      <div class="form-group">
+        <label for="receipt-input">Scan receipt (optional)</label>
+        <input type="file" id="receipt-input" accept="image/*,.heic,.heif" capture="environment" />
+        <div class="hint">Upload a photo of the receipt — we'll try to read the date, litres, amount and currency automatically. Always double-check before saving.</div>
+        <div class="ocr-status" id="ocr-status"></div>
+        <img id="preview" class="preview" />
+      </div>
+
+      <form id="bill-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="date">Date</label>
+            <input type="date" id="date" required />
+          </div>
+          <div class="form-group">
+            <label for="station">Station (optional)</label>
+            <input type="text" id="station" placeholder="e.g. Shell" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="litres">Litres</label>
+            <input type="number" id="litres" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="amount">Amount paid</label>
+            <input type="number" id="amount" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="currency">Currency</label>
+            <select id="currency" autocomplete="off">
+              <option value="EUR" selected>EUR</option>
+              <option value="USD">USD</option>
+              <option value="GBP">GBP</option>
+              <option value="CHF">CHF</option>
+              <option value="SEK">SEK</option>
+              <option value="NOK">NOK</option>
+              <option value="DKK">DKK</option>
+              <option value="PLN">PLN</option>
+              <option value="CZK">CZK</option>
+              <option value="INR">INR</option>
+              <option value="OTHER">Other…</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group" id="custom-currency-group" style="display: none;">
+          <label for="custom-currency">Currency code (ISO, e.g. AED)</label>
+          <input type="text" id="custom-currency" maxlength="3" placeholder="AED" />
+        </div>
+        <div class="form-group">
+          <label for="rate-override">Manual exchange rate to EUR (optional)</label>
+          <input type="number" id="rate-override" step="0.0001" placeholder="Leave blank to auto-fetch" />
+          <div class="hint">We auto-fetch the ECB rate for the bill's date. Only set this if that lookup fails or you want to override it.</div>
+        </div>
+        <div class="form-group" id="submit-status"></div>
+        <button type="submit" class="btn">Save bill</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/tesseract.js@v5.1.0/dist/tesseract.min.js"></script>
+  <script src="add.js"></script>
+</body>
+</html>
