@@ -1,21 +1,27 @@
-require('dotenv').config();
-const express = require('express');
-const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-const crypto = require('crypto');
-const { execFile } = require('child_process');
-const db = require('./db');
-const { buildExport } = require('./exporters');
-const { sendExportEmail } = require('./mailer');
+import 'dotenv/config';
+import express, { Request, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import { execFile } from 'child_process';
+import db from './db';
+import { buildExport } from './exporters';
+import { sendExportEmail } from './mailer';
+import { Bill, ExportFormat } from './types';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const CLIENT_DIST = path.join(__dirname, 'client', 'dist');
 
 app.use(express.json({ limit: '15mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(CLIENT_DIST));
 app.use('/uploads', express.static(UPLOAD_DIR));
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
@@ -27,7 +33,7 @@ const storage = multer.diskStorage({
 const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
 // Fetch EUR exchange rate for a given currency/date via frankfurter.app (free, no API key, ECB rates).
-async function getEurRate(currency, date) {
+async function getEurRate(currency: string, date: string): Promise<number> {
   if (currency === 'EUR') return 1;
 
   const today = new Date().toISOString().slice(0, 10);
@@ -44,21 +50,21 @@ async function getEurRate(currency, date) {
   return rate;
 }
 
-app.get('/api/rate', async (req, res) => {
-  const { currency, date } = req.query;
+app.get('/api/rate', async (req: Request, res: Response) => {
+  const { currency, date } = req.query as { currency?: string; date?: string };
   if (!currency || !date) return res.status(400).json({ error: 'currency and date are required' });
   try {
     const rate = await getEurRate(currency.toUpperCase(), date);
     res.json({ rate });
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    res.status(502).json({ error: errorMessage(err) });
   }
 });
 
 // iPhone photos arrive as HEIC, which browsers (other than Safari) can't decode for
 // preview/OCR. Convert via macOS's built-in `sips` tool, which uses the OS's full HEIC
 // codec rather than the limited JS/WASM decoders OCR libs ship with.
-app.post('/api/convert-image', upload.single('image'), (req, res) => {
+app.post('/api/convert-image', upload.single('image'), (req: Request, res: Response) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
   const isHeic = /\.hei[cf]$/i.test(req.file.originalname) || /image\/hei[cf]/i.test(req.file.mimetype);
@@ -75,11 +81,11 @@ app.post('/api/convert-image', upload.single('image'), (req, res) => {
   });
 });
 
-function isValidUploadPath(p) {
+function isValidUploadPath(p: unknown): p is string {
   return typeof p === 'string' && /^\/uploads\/[A-Za-z0-9_.-]+$/.test(p) && fs.existsSync(path.join(__dirname, p));
 }
 
-app.post('/api/bills', upload.single('receipt'), async (req, res) => {
+app.post('/api/bills', upload.single('receipt'), async (req: Request, res: Response) => {
   try {
     const { date, station, litres, amount, currency, rateOverride, receiptPath } = req.body;
     if (!date || !litres || !amount || !currency) {
@@ -87,12 +93,7 @@ app.post('/api/bills', upload.single('receipt'), async (req, res) => {
     }
 
     const currencyCode = currency.toUpperCase();
-    let rate;
-    if (rateOverride) {
-      rate = parseFloat(rateOverride);
-    } else {
-      rate = await getEurRate(currencyCode, date);
-    }
+    const rate = rateOverride ? parseFloat(rateOverride) : await getEurRate(currencyCode, date);
 
     const amountNum = parseFloat(amount);
     const litresNum = parseFloat(litres);
@@ -112,12 +113,12 @@ app.post('/api/bills', upload.single('receipt'), async (req, res) => {
     const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json(bill);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: errorMessage(err) });
   }
 });
 
-app.get('/api/bills', (req, res) => {
-  const { month } = req.query;
+app.get('/api/bills', (req: Request, res: Response) => {
+  const { month } = req.query as { month?: string };
   if (month && !/^\d{4}-\d{2}$/.test(month)) {
     return res.status(400).json({ error: 'month must be in YYYY-MM format' });
   }
@@ -128,9 +129,9 @@ app.get('/api/bills', (req, res) => {
   res.json(bills);
 });
 
-app.put('/api/bills/:id', async (req, res) => {
+app.put('/api/bills/:id', async (req: Request, res: Response) => {
   try {
-    const existing = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
+    const existing = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as Bill | undefined;
     if (!existing) return res.status(404).json({ error: 'Not found' });
 
     const { date, station, litres, amount, currency, rateOverride } = req.body;
@@ -139,7 +140,7 @@ app.put('/api/bills/:id', async (req, res) => {
     }
 
     const currencyCode = currency.toUpperCase();
-    let rate;
+    let rate: number;
     if (rateOverride) {
       rate = parseFloat(rateOverride);
     } else if (currencyCode === existing.currency && date === existing.date) {
@@ -163,12 +164,12 @@ app.put('/api/bills/:id', async (req, res) => {
     const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
     res.json(bill);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: errorMessage(err) });
   }
 });
 
-app.delete('/api/bills/:id', (req, res) => {
-  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
+app.delete('/api/bills/:id', (req: Request, res: Response) => {
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as Bill | undefined;
   if (!bill) return res.status(404).json({ error: 'Not found' });
 
   if (bill.receipt_image) {
@@ -179,7 +180,7 @@ app.delete('/api/bills/:id', (req, res) => {
   res.status(204).end();
 });
 
-app.get('/api/summary', (req, res) => {
+app.get('/api/summary', (req: Request, res: Response) => {
   const rows = db
     .prepare(
       `
@@ -197,18 +198,18 @@ app.get('/api/summary', (req, res) => {
   res.json(rows);
 });
 
-const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'];
+const EXPORT_FORMATS: ExportFormat[] = ['csv', 'xlsx', 'pdf'];
 
-function parseExportParams(req, res) {
-  const { month, format } = req.query;
+function parseExportParams(req: Request, res: Response): { month?: string; format: ExportFormat } | null {
+  const { month, format } = req.query as { month?: string; format?: string };
   if (month && !/^\d{4}-\d{2}$/.test(month)) {
     res.status(400).json({ error: 'month must be in YYYY-MM format' });
     return null;
   }
-  return { month, format: EXPORT_FORMATS.includes(format) ? format : 'xlsx' };
+  return { month, format: EXPORT_FORMATS.includes(format as ExportFormat) ? (format as ExportFormat) : 'xlsx' };
 }
 
-app.get('/api/export', async (req, res) => {
+app.get('/api/export', async (req: Request, res: Response) => {
   const params = parseExportParams(req, res);
   if (!params) return;
 
@@ -218,11 +219,11 @@ app.get('/api/export', async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: errorMessage(err) });
   }
 });
 
-app.post('/api/export/email', async (req, res) => {
+app.post('/api/export/email', async (req: Request, res: Response) => {
   const params = parseExportParams(req, res);
   if (!params) return;
 
@@ -231,8 +232,13 @@ app.post('/api/export/email', async (req, res) => {
     await sendExportEmail({ buffer, contentType, filename });
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: errorMessage(err) });
   }
+});
+
+// Client-side routes (e.g. /add, /month/2026-01) need index.html on a direct load/refresh.
+app.get(/^(?!\/api|\/uploads).*/, (req: Request, res: Response) => {
+  res.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
 app.listen(PORT, () => {

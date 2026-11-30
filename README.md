@@ -10,16 +10,38 @@ A small local app for tracking petrol fill-ups: scan a receipt, auto-fill the am
 - **Edit or delete** any bill inline from its month view.
 - **Export** to Excel, CSV, or PDF — either download directly or email the file to yourself (requires one-time SMTP setup, see below).
 
+## Stack
+
+- **Backend:** Express + SQLite (better-sqlite3), written in TypeScript, run directly via `tsx` (no separate compile step).
+- **Frontend:** React + TypeScript, built with Vite, using React Router for the Dashboard/Add Bill/Month views.
+
 ## Running it
 
 Requires Node.js 18+.
 
 ```bash
-npm install
-npm start
+npm install          # installs backend deps and, via postinstall, client/ deps too
+npm run build         # builds the React app into client/dist
+npm start             # serves the API + the built frontend on :3000
 ```
 
 Then open `http://localhost:3000`.
+
+### Developing
+
+```bash
+npm run dev
+```
+
+Runs the backend (`tsx watch`, auto-restarts on change) and the Vite dev server (hot-reloading, on :5173,
+proxying `/api` and `/uploads` to :3000) side by side.
+
+### Type-checking
+
+```bash
+npm run typecheck          # backend
+npm run typecheck --prefix client   # frontend
+```
 
 ## Setting up email export (optional)
 
@@ -38,17 +60,3 @@ Downloads work out of the box. To enable the "Email" button:
 - Receipt photos: `uploads/`
 
 Both are local-only and gitignored — nothing leaves your machine except an export you explicitly email.
-
-## Project structure
-
-```
-server.js        Express app + API routes
-db.js            SQLite schema/connection
-exporters.js     Builds CSV/Excel/PDF export buffers
-mailer.js        Sends export emails via nodemailer
-public/          Frontend (plain HTML/CSS/JS, no build step)
-  index.html/app.js      Dashboard (totals, chart, monthly table)
-  month.html/month.js    Per-month bill list with edit/delete
-  add.html/add.js        Add-bill form with OCR
-  export.js              Shared export controls (format/download/email)
-```

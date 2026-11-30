@@ -1,4 +1,10 @@
-const nodemailer = require('nodemailer');
+import nodemailer from 'nodemailer';
+
+interface ExportAttachment {
+  buffer: Buffer;
+  contentType: string;
+  filename: string;
+}
 
 function getTransport() {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
@@ -13,7 +19,7 @@ function getTransport() {
   });
 }
 
-async function sendExportEmail({ buffer, contentType, filename }) {
+export async function sendExportEmail({ buffer, contentType, filename }: ExportAttachment) {
   const transport = getTransport();
   const to = process.env.EXPORT_TO_EMAIL || process.env.SMTP_USER;
   await transport.sendMail({
@@ -24,5 +30,3 @@ async function sendExportEmail({ buffer, contentType, filename }) {
     attachments: [{ filename, content: buffer, contentType }],
   });
 }
-
-module.exports = { sendExportEmail };

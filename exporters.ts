@@ -1,19 +1,20 @@
-const ExcelJS = require('exceljs');
-const PDFDocument = require('pdfkit');
-const db = require('./db');
+import ExcelJS from 'exceljs';
+import PDFDocument from 'pdfkit';
+import db from './db';
+import { Bill, ExportFormat, MonthlySummary } from './types';
 
-function monthLabel(ym) {
+function monthLabel(ym: string): string {
   const [y, m] = ym.split('-');
   return new Date(Number(y), Number(m) - 1).toLocaleString('en', { month: 'long', year: 'numeric' });
 }
 
-function getBills(month) {
+function getBills(month?: string): Bill[] {
   return month
-    ? db.prepare("SELECT * FROM bills WHERE strftime('%Y-%m', date) = ? ORDER BY date ASC, id ASC").all(month)
-    : db.prepare('SELECT * FROM bills ORDER BY date ASC, id ASC').all();
+    ? db.prepare("SELECT * FROM bills WHERE strftime('%Y-%m', date) = ? ORDER BY date ASC, id ASC").all(month) as Bill[]
+    : (db.prepare('SELECT * FROM bills ORDER BY date ASC, id ASC').all() as Bill[]);
 }
 
-function getMonthlySummary() {
+function getMonthlySummary(): MonthlySummary[] {
   return db
     .prepare(
       `
@@ -21,11 +22,11 @@ function getMonthlySummary() {
     FROM bills GROUP BY month ORDER BY month ASC
   `
     )
-    .all();
+    .all() as MonthlySummary[];
 }
 
-function buildCsv(bills) {
-  const esc = (v) => {
+function buildCsv(bills: Bill[]): Buffer {
+  const esc = (v: unknown) => {
     const s = String(v ?? '');
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
@@ -39,7 +40,7 @@ function buildCsv(bills) {
   return Buffer.from(lines.join('\n'), 'utf8');
 }
 
-async function buildXlsx(bills, summary) {
+async function buildXlsx(bills: Bill[], summary: MonthlySummary[] | null): Promise<ExcelJS.Buffer> {
   const workbook = new ExcelJS.Workbook();
   const billsSheet = workbook.addWorksheet('Bills');
   billsSheet.columns = [
@@ -85,11 +86,18 @@ async function buildXlsx(bills, summary) {
   return workbook.xlsx.writeBuffer();
 }
 
-function buildPdf(bills, summary, title) {
+interface PdfColumn {
+  key: string;
+  label: string;
+  x: number;
+  width: number;
+}
+
+function buildPdf(bills: Bill[], summary: MonthlySummary[] | null, title: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 40, size: 'A4' });
-    const chunks = [];
-    doc.on('data', (c) => chunks.push(c));
+    const chunks: Buffer[] = [];
+    doc.on('data', (c: Buffer) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
@@ -103,7 +111,7 @@ function buildPdf(bills, summary, title) {
       .text(`Total litres: ${totalLitres.toFixed(2)} L    Total spent: €${totalEur.toFixed(2)}    Fill-ups: ${bills.length}`);
     doc.moveDown();
 
-    const cols = [
+    const cols: PdfColumn[] = [
       { key: 'date', label: 'Date', x: 40, width: 65 },
       { key: 'station', label: 'Station', x: 110, width: 150 },
       { key: 'litres', label: 'Litres', x: 265, width: 55 },
@@ -140,7 +148,7 @@ function buildPdf(bills, summary, title) {
       doc.fontSize(14).text('Monthly Summary');
       doc.moveDown();
 
-      const sumCols = [
+      const sumCols: PdfColumn[] = [
         { key: 'month', label: 'Month', x: 40, width: 90 },
         { key: 'litres', label: 'Litres', x: 140, width: 80 },
         { key: 'eur', label: 'Spent (EUR)', x: 230, width: 100 },
@@ -167,12 +175,15 @@ function buildPdf(bills, summary, title) {
   });
 }
 
-async function buildExport(format, month) {
+export async function buildExport(format: ExportFormat, month?: string) {
   const bills = getBills(month);
   const summary = month ? null : getMonthlySummary();
   const title = month ? `Tank Tally — ${monthLabel(month)}` : 'Tank Tally — Full Export';
 
-  let buffer, contentType, ext;
+  let buffer: Buffer;
+  let contentType: string;
+  let ext: string;
+
   if (format === 'csv') {
     buffer = buildCsv(bills);
     contentType = 'text/csv';
@@ -182,7 +193,7 @@ async function buildExport(format, month) {
     contentType = 'application/pdf';
     ext = 'pdf';
   } else {
-    buffer = await buildXlsx(bills, summary);
+    buffer = Buffer.from(await buildXlsx(bills, summary));
     contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     ext = 'xlsx';
   }
@@ -190,5 +201,3 @@ async function buildExport(format, month) {
   const filename = month ? `tank-tally-${month}.${ext}` : `tank-tally-export.${ext}`;
   return { buffer, contentType, filename };
 }
-
-module.exports = { buildExport };
