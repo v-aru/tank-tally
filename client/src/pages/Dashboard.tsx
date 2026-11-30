@@ -1,15 +1,32 @@
-import { useSummary } from '../hooks/useSummary';
-import { fmtEur, fmtLitres } from '../lib/format';
-import MonthlyBarChart from '../components/MonthlyBarChart';
+import { Link } from 'react-router-dom';
+import { useAnalytics } from '../hooks/useAnalytics';
+import { fmtLitres } from '../lib/format';
+import TimeRangeTabs from '../components/TimeRangeTabs';
+import FuelAnalyticsChart from '../components/FuelAnalyticsChart';
+import MonthPills from '../components/MonthPills';
+import BillListItem from '../components/BillListItem';
 import TotalsCards from '../components/TotalsCards';
-import MonthlyCards from '../components/MonthlyCards';
 
 export default function Dashboard() {
-  const summary = useSummary();
+  const {
+    loading,
+    range,
+    setRange,
+    monthBuckets,
+    totalEur,
+    totalLitres,
+    fillUps,
+    average,
+    maxMonth,
+    selectedMonth,
+    setSelectedMonth,
+    billsForSelectedMonth,
+    dateRangeLabel,
+  } = useAnalytics();
 
-  if (!summary) return null;
+  if (loading) return null;
 
-  if (summary.length === 0) {
+  if (monthBuckets.length === 0) {
     return (
       <main>
         <p className="empty">
@@ -19,27 +36,34 @@ export default function Dashboard() {
     );
   }
 
-  const totalLitres = summary.reduce((s, r) => s + r.total_litres, 0);
-  const totalEur = summary.reduce((s, r) => s + r.total_eur, 0);
-  const totalFillUps = summary.reduce((s, r) => s + r.fill_ups, 0);
-
   return (
     <main>
-      <TotalsCards
-        items={[
-          { label: 'Total litres (all time)', value: fmtLitres(totalLitres) },
-          { label: 'Total spent (all time)', value: fmtEur(totalEur) },
-          { label: 'Fill-ups logged', value: totalFillUps },
-        ]}
+      <TimeRangeTabs value={range} onChange={setRange} />
+
+      <FuelAnalyticsChart
+        totalEur={totalEur}
+        dateRangeLabel={dateRangeLabel}
+        monthBuckets={monthBuckets}
+        average={average}
+        maxMonth={maxMonth}
       />
 
-      <MonthlyBarChart summary={summary} />
+      <TotalsCards items={[{ label: 'Litres', value: fmtLitres(totalLitres) }, { label: 'Fill-ups', value: fillUps }]} />
 
       <h2>By month</h2>
-      <p className="hint" style={{ marginTop: -8, marginBottom: 12 }}>
-        Click a month to see its individual fill-ups.
-      </p>
-      <MonthlyCards summary={summary} />
+      <MonthPills months={monthBuckets.map((b) => b.month)} selected={selectedMonth} onSelect={setSelectedMonth} />
+
+      <div className="bill-list">
+        {billsForSelectedMonth.map((b) => (
+          <BillListItem key={b.id} bill={b} />
+        ))}
+      </div>
+
+      {selectedMonth && (
+        <Link to={`/month/${selectedMonth}`} className="manage-link">
+          Manage this month &rarr;
+        </Link>
+      )}
     </main>
   );
 }
